@@ -1,1117 +1,340 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FibraControl — Cloud Sync</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <style>
-        :root {
-            --bg-color: #0f172a;
-            --card-bg: rgba(30, 41, 59, 0.7);
-            --accent-color: #38bdf8;
-            --text-color: #f8fafc;
-        }
-
-        body {
-            background-color: var(--bg-color);
-            color: var(--text-color);
-            font-family: 'Inter', sans-serif;
-            margin: 0;
-        }
-
-        .glass-card {
-            background: var(--card-bg);
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-        }
-
-        .fab {
-            position: fixed;
-            bottom: 76px;
-            right: 20px;
-            width: 56px;
-            height: 56px;
-            background-color: #38bdf8;
-            color: #0f172a;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 24px;
-            box-shadow: 0 4px 20px rgba(56, 189, 248, 0.4);
-            z-index: 100;
-            cursor: pointer;
-            border: none;
-            transition: transform 0.2s;
-        }
-
-        .fab:active {
-            transform: scale(0.92);
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leitor MAC - FibraControl</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      margin: 0;
+      padding: 16px;
+    }
+    .box {
+      max-width: 520px;
+      margin: 0 auto;
+      background: #1e293b;
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .reader-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      overflow: hidden;
+      border-radius: 10px;
+      background: #000;
+    }
+    #reader {
+      width: 100%;
+      height: 100%;
+    }
+    /* Mira central para alinhar a etiqueta após "MAC:" */
+    .mira {
+      pointer-events: none;
+      position: absolute;
+      inset: 50% auto auto 50%;
+      transform: translate(-50%, -50%);
+      width: 82%;
+      height: 28%;
+      border: 2px solid #22c55e;
+      border-radius: 8px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+    }
+    button {
+      padding: 10px;
+      border: 0;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #334155;
+      color: #fff;
+    }
+    button.active {
+      background: #16a34a;
+    }
+    .slider-row {
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    input[type="range"] {
+      flex: 1;
+    }
+    .status {
+      margin-top: 10px;
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+    .result-row {
+      margin-top: 12px;
+      display: flex;
+      gap: 8px;
+    }
+    input[type="text"] {
+      flex: 1;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #fff;
+      font-family: monospace;
+      font-size: 15px;
+    }
+  </style>
 </head>
-<body class="font-sans">
-
-    <!-- TELA DE LOGIN -->
-    <div id="tela-login" class="min-h-screen flex items-center justify-center p-4 bg-slate-950">
-        <div class="glass-card w-full max-w-md p-8 rounded-2xl shadow-2xl space-y-6">
-            <div class="text-center space-y-2">
-                <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 text-2xl mb-1">
-                    <i class="fa-solid fa-network-wired"></i>
-                </div>
-                <h1 class="text-2xl font-bold text-white tracking-wide">FibraControl</h1>
-                <p class="text-sm text-slate-400">Acesse com seu e-mail e senha cadastrados</p>
-            </div>
-
-            <div id="login-erro" class="hidden bg-red-950/70 border border-red-800 text-red-300 text-sm px-4 py-3 rounded-lg"></div>
-
-            <form id="form-login" onsubmit="fazerLogin(event)" class="space-y-4">
-                <div>
-                    <label class="block text-sm font-medium text-slate-300 mb-1">E-mail</label>
-                    <input type="email" id="login-email" placeholder="seuemail@dominio.com" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg p-3 focus:ring-2 focus:ring-cyan-500 outline-none" required>
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-300 mb-1">Senha</label>
-                    <input type="password" id="login-senha" placeholder="••••••••" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg p-3 focus:ring-2 focus:ring-cyan-500 outline-none" required>
-                </div>
-                <button type="submit" id="btn-entrar" class="w-full bg-cyan-500 hover:bg-cyan-600 text-slate-950 font-bold py-3 rounded-lg transition cursor-pointer flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-right-to-bracket"></i> Entrar no Sistema
-                </button>
-            </form>
-        </div>
+<body>
+  <div class="box">
+    <div class="reader-wrap">
+      <div id="reader"></div>
+      <div class="mira"></div>
     </div>
 
-    <!-- APLICAÇÃO PRINCIPAL -->
-    <div id="app-principal" class="hidden flex h-screen overflow-hidden">
-        <aside class="w-64 bg-slate-950 text-white flex flex-col justify-between hidden md:flex border-r border-slate-800">
-            <div>
-                <div class="p-5 text-xl font-bold tracking-wider flex items-center gap-2 border-b border-slate-800">
-                    <i class="fa-solid fa-network-wired text-cyan-400"></i> FibraControl
-                </div>
-                <nav class="p-4 space-y-2">
-                    <button type="button" onclick="mudarAba('lancamentos')" id="btn-lancamentos" class="w-full text-left px-4 py-3 rounded-lg bg-cyan-600 font-medium transition cursor-pointer"><i class="fa-solid fa-pen-to-square mr-2"></i> Lançamento Diário</button>
-                    <button type="button" onclick="mudarAba('resumo')" id="btn-resumo" class="w-full text-left px-4 py-3 rounded-lg hover:bg-slate-800 transition cursor-pointer text-slate-300"><i class="fa-solid fa-chart-pie mr-2"></i> Resumo & Período</button>
-                    <button type="button" onclick="mudarAba('rotas')" id="btn-rotas" class="w-full text-left px-4 py-3 rounded-lg hover:bg-slate-800 transition cursor-pointer text-slate-300"><i class="fa-solid fa-route mr-2"></i> Otimizador de Rotas</button>
-                    <button type="button" onclick="mudarAba('catalogo')" id="btn-catalogo" class="w-full text-left px-4 py-3 rounded-lg hover:bg-slate-800 transition cursor-pointer text-slate-300"><i class="fa-solid fa-screwdriver-wrench mr-2"></i> Catálogo Serviços</button>
-                    <button type="button" onclick="mudarAba('gestao')" id="btn-gestao" class="admin-only hidden w-full text-left px-4 py-3 rounded-lg hover:bg-slate-800 transition cursor-pointer text-slate-300"><i class="fa-solid fa-users-gear mr-2"></i> Gestão / Admin</button>
-                </nav>
-            </div>
-            <div class="p-4 border-t border-slate-800 space-y-3">
-                <div class="text-xs text-slate-400">
-                    <div class="font-semibold text-slate-200 truncate" id="sidebar-usuario-nome">Carregando...</div>
-                    <div class="text-cyan-400" id="sidebar-usuario-perfil"></div>
-                </div>
-                <button type="button" onclick="fazerLogout()" class="w-full bg-slate-900 hover:bg-red-950/60 text-slate-300 hover:text-red-300 border border-slate-800 text-xs font-medium py-2 rounded-lg transition cursor-pointer flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-right-from-bracket"></i> Sair da Conta
-                </button>
-            </div>
-        </aside>
-
-        <main class="flex-1 flex flex-col overflow-y-auto">
-            <header class="bg-slate-950/80 backdrop-blur-md shadow-sm px-4 md:px-6 py-3.5 flex justify-between items-center border-b border-slate-800">
-                <span class="md:hidden font-bold text-lg flex items-center gap-2 text-white"><i class="fa-solid fa-network-wired text-cyan-400"></i> FibraControl</span>
-                <div class="hidden md:flex items-center gap-2 text-xs text-emerald-400">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span> Tempo Real Ativo
-                </div>
-                <div class="flex items-center gap-3">
-                    <span class="text-xs md:text-sm font-medium text-slate-400" id="data-atual"></span>
-                    <button type="button" onclick="fazerLogout()" class="md:hidden bg-slate-900 text-slate-300 border border-slate-700 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer" title="Sair">
-                        <i class="fa-solid fa-right-from-bracket"></i>
-                    </button>
-                </div>
-            </header>
-
-            <div class="p-4 md:p-6 max-w-7xl mx-auto w-full pb-28 md:pb-8">
-
-                <!-- ABA 1: LANÇAMENTO DIÁRIO -->
-                <div id="aba-lancamentos" class="space-y-6">
-                    <h2 class="text-2xl font-bold text-white">Lançamento de Serviços Executados</h2>
-                    
-                    <div class="glass-card p-6 rounded-xl max-w-2xl shadow-lg">
-                        <form id="form-lancamento" onsubmit="salvarLancamento(event)" class="space-y-4">
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-300 mb-1">Técnico Responsável</label>
-                                    <select id="lanc-tecnico" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 focus:ring-2 focus:ring-cyan-500 outline-none" required></select>
-                                </div>
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-300 mb-1">Data do Serviço</label>
-                                    <input type="date" id="lanc-data" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 focus:ring-2 focus:ring-cyan-500 outline-none" required>
-                                </div>
-                            </div>
-
-                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-300 mb-1">Número da O.S.</label>
-                                    <input type="text" id="lanc-os" placeholder="Ex: 984512" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 focus:ring-2 focus:ring-cyan-500 outline-none">
-                                </div>
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-300 mb-1">MAC Colocado (Instalado)</label>
-                                    <input type="text" id="lanc-mac-colocado" placeholder="Ex: AA:BB:CC:11:22:33" maxlength="23" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 focus:ring-2 focus:ring-cyan-500 outline-none uppercase font-mono text-sm">
-                                </div>
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-300 mb-1">MAC Retirado</label>
-                                    <input type="text" id="lanc-mac-retirado" placeholder="Ex: DD:EE:FF:44:55:66" maxlength="23" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 focus:ring-2 focus:ring-cyan-500 outline-none uppercase font-mono text-sm">
-                                </div>
-                            </div>
-
-                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <div class="md:col-span-2">
-                                    <label class="block text-sm font-medium text-slate-300 mb-1">Serviço Executado</label>
-                                    <select id="lanc-servico" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 focus:ring-2 focus:ring-cyan-500 outline-none" required></select>
-                                </div>
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-300 mb-1">Quantidade</label>
-                                    <input type="number" id="lanc-qtd" min="1" value="1" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 focus:ring-2 focus:ring-cyan-500 outline-none" required>
-                                </div>
-                            </div>
-
-                            <button type="submit" id="btn-salvar-lanc" class="w-full bg-cyan-500 hover:bg-cyan-600 text-slate-950 font-bold py-2.5 rounded-lg transition cursor-pointer">Salvar Lançamento</button>
-                        </form>
-                    </div>
-
-                    <div class="glass-card p-6 rounded-xl shadow-lg">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-                            <h3 class="text-lg font-bold text-white">Últimos Lançamentos</h3>
-                            <div class="relative w-full sm:w-72">
-                                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-                                <input type="text" id="busca-mac-lancamentos" oninput="atualizarTudo()" placeholder="Buscar por MAC..." class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg pl-9 pr-8 py-2 text-sm focus:ring-2 focus:ring-cyan-500 outline-none font-mono">
-                                <button type="button" onclick="limparBuscaMac('busca-mac-lancamentos', atualizarTudo)" title="Limpar busca" class="hidden id-clear-lanc absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer text-xs">
-                                    <i class="fa-solid fa-xmark"></i>
-                                </button>
-                            </div>
-                        </div>
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left border-collapse">
-                               <thead>
-                                    <tr class="border-b border-slate-700 text-slate-400 text-sm">
-                                        <th class="py-3 px-4">Data</th>
-                                        <th class="py-3 px-4">O.S.</th>
-                                        <th class="py-3 px-4">Técnico</th>
-                                        <th class="py-3 px-4">Serviço</th>
-                                        <th class="py-3 px-4">MAC Colocado</th>
-                                        <th class="py-3 px-4">MAC Retirado</th>
-                                        <th class="py-3 px-4">Qtd</th>
-                                        <th class="py-3 px-4">Total</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="tabela-ultimos-lancamentos" class="text-sm text-slate-200"></tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- ABA 2: RESUMO & CALENDÁRIO -->
-                <div id="aba-resumo" class="space-y-6 hidden">
-                    <h2 class="text-2xl font-bold text-white">Resumo, Períodos e Exportação</h2>
-                    
-                    <div class="glass-card p-6 rounded-xl shadow-lg flex flex-wrap gap-4 items-end">
-                        <div>
-                            <label class="block text-sm font-medium text-slate-300 mb-1">Data Inicial</label>
-                            <input type="date" id="filtro-inicio" class="bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 outline-none">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-slate-300 mb-1">Data Final</label>
-                            <input type="date" id="filtro-fim" class="bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 outline-none">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-slate-300 mb-1">Filtrar por Técnico</label>
-                            <select id="filtro-tecnico" class="bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 outline-none min-w-[180px]"></select>
-                        </div>
-                        <div class="min-w-[210px] flex-1 sm:flex-initial">
-                            <label class="block text-sm font-medium text-slate-300 mb-1">Buscar por MAC</label>
-                            <div class="relative">
-                                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-                                <input type="text" id="filtro-mac" oninput="filtrarPeriodo()" placeholder="Ex: AA:BB:CC ou 112233" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg pl-9 pr-3 py-2.5 outline-none focus:ring-2 focus:ring-cyan-500 font-mono text-sm">
-                            </div>
-                        </div>
-                        <button type="button" onclick="filtrarPeriodo()" class="bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 px-5 py-2.5 rounded-lg transition cursor-pointer">Filtrar Período</button>
-                        <button type="button" onclick="exportarExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-lg transition cursor-pointer">
-                            <i class="fa-solid fa-file-excel mr-2"></i> Exportar Excel
-                        </button>
-                    </div>
-
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div class="glass-card p-6 rounded-xl shadow-lg flex items-center justify-between">
-                            <div>
-                                <p class="text-sm text-slate-400 font-medium">Valor Acumulado no Período</p>
-                                <h3 class="text-3xl font-bold text-emerald-400 mt-1" id="res-total-valor">R$ 0,00</h3>
-                            </div>
-                            <div class="bg-emerald-950/60 border border-emerald-800 p-4 rounded-xl text-emerald-400 text-2xl"><i class="fa-solid fa-wallet"></i></div>
-                        </div>
-                        <div class="glass-card p-6 rounded-xl shadow-lg flex items-center justify-between">
-                            <div>
-                                <p class="text-sm text-slate-400 font-medium">Total de Serviços Executados</p>
-                                <h3 class="text-3xl font-bold text-cyan-400 mt-1" id="res-total-qtd">0</h3>
-                            </div>
-                            <div class="bg-cyan-950/60 border border-cyan-800 p-4 rounded-xl text-cyan-400 text-2xl"><i class="fa-solid fa-list-check"></i></div>
-                        </div>
-                    </div>
-
-                    <div class="glass-card p-6 rounded-xl shadow-lg">
-                        <h3 class="text-lg font-bold mb-4 text-white">Detalhamento do Período</h3>
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left border-collapse">
-                                <thead>
-                                    <tr class="border-b border-slate-700 text-slate-400 text-sm">
-                                        <th class="py-3 px-4">Data</th>
-                                        <th class="py-3 px-4">O.S.</th>
-                                        <th class="py-3 px-4">Técnico</th>
-                                        <th class="py-3 px-4">Serviço</th>
-                                        <th class="py-3 px-4">MAC Colocado</th>
-                                        <th class="py-3 px-4">MAC Retirado</th>
-                                        <th class="py-3 px-4">Qtd</th>
-                                        <th class="py-3 px-4">Total</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="tabela-resumo-periodo" class="text-sm text-slate-200"></tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- ABA 3: OTIMIZADOR DE ROTAS -->
-                <div id="aba-rotas" class="space-y-6 hidden">
-                    <h2 class="text-2xl font-bold text-white flex items-center gap-2">
-                        <i class="fa-solid fa-route text-cyan-400"></i> Otimizador de Rotas Inteligente
-                    </h2>
-                    <p class="text-sm text-slate-400">Insira o ponto de partida (base ou central) e os endereços das ordens de serviço do dia.</p>
-
-                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                        <div class="glass-card p-6 rounded-xl shadow-lg space-y-4 lg:col-span-1">
-                            <h3 class="text-lg font-bold text-white">Configurar Rota</h3>
-                            <div>
-                                <label class="block text-sm font-medium text-slate-300 mb-1">Ponto de Partida (Origem)</label>
-                                <input type="text" id="rota-origem" placeholder="Ex: Base Central, Rua X, 100" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-cyan-500" value="Base Operacional Fibra">
-                            </div>
-                            <hr class="border-slate-800">
-                            <div>
-                                <label class="block text-sm font-medium text-slate-300 mb-1">Adicionar Destino (Cliente / OS)</label>
-                                <div class="flex gap-2">
-                                    <input type="text" id="input-novo-destino" onkeydown="if(event.key==='Enter'){event.preventDefault();adicionarDestinoRota();}" placeholder="Ex: Rua das Flores, 500" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-cyan-500">
-                                    <button type="button" onclick="adicionarDestinoRota()" class="bg-cyan-500 hover:bg-cyan-600 text-slate-950 font-bold px-4 rounded-lg transition cursor-pointer"><i class="fa-solid fa-plus"></i></button>
-                                </div>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-slate-300 mb-2">Destinos na Fila (<span id="contador-destinos">0</span>)</label>
-                                <div id="lista-destinos-container" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
-                            </div>
-                            <button type="button" onclick="otimizarEGerarRota()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-lg transition cursor-pointer flex items-center justify-center gap-2">
-                                <i class="fa-solid fa-map-location-dot"></i> Otimizar e Gerar Rota no Maps
-                            </button>
-                        </div>
-
-                        <div class="glass-card p-6 rounded-xl shadow-lg space-y-4 lg:col-span-2 flex flex-col justify-between">
-                            <div>
-                                <h3 class="text-lg font-bold text-white mb-2">Sequência Sugerida de Atendimento</h3>
-                                <div id="resultado-rota-container" class="space-y-3">
-                                    <div class="text-center py-12 text-slate-500 border border-dashed border-slate-800 rounded-xl">
-                                        <i class="fa-solid fa-compass text-3xl mb-2 text-slate-600"></i>
-                                        <p>Adicione destinos e clique em "Otimizar e Gerar Rota no Maps" para ver a sequência.</p>
-                                    </div>
-                                </div>
-                            </div>
-                            <div id="link-maps-wrapper" class="hidden mt-4 pt-4 border-t border-slate-800">
-                                <a id="btn-abrir-maps" href="#" target="_blank" rel="noopener noreferrer" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg transition flex items-center justify-center gap-2 text-center">
-                                    <i class="fa-solid fa-external-link-alt"></i> Abrir Rota Completa no Google Maps
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- ABA 4: CATÁLOGO DE SERVIÇOS -->
-                <div id="aba-catalogo" class="space-y-6 hidden">
-                    <h2 class="text-2xl font-bold text-white">Catálogo de Serviços de Fibra</h2>
-
-                    <div class="admin-only hidden glass-card p-6 rounded-xl shadow-lg max-w-xl">
-                        <form id="form-catalogo" onsubmit="salvarServicoCatalogo(event)" class="space-y-4">
-                            <div>
-                                <label class="block text-sm font-medium text-slate-300 mb-1">Nome do Serviço</label>
-                                <input type="text" id="cat-nome" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-cyan-500" required>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-slate-300 mb-1">Valor Padrão (R$)</label>
-                                <input type="number" step="0.01" min="0" id="cat-valor" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-cyan-500" required>
-                            </div>
-                            <button type="submit" class="w-full bg-cyan-500 hover:bg-cyan-600 text-slate-950 font-bold py-2.5 rounded-lg transition cursor-pointer">Cadastrar Serviço</button>
-                        </form>
-                    </div>
-
-                    <div class="glass-card p-6 rounded-xl shadow-lg">
-                        <h3 class="text-lg font-bold mb-4 text-white">Serviços Cadastrados</h3>
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left border-collapse">
-                                <thead>
-                                    <tr class="border-b border-slate-700 text-slate-400 text-sm">
-                                        <th class="py-3 px-4">Serviço</th>
-                                        <th class="py-3 px-4">Valor Padrão</th>
-                                        <th class="admin-only hidden py-3 px-4">Ação</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="tabela-catalogo" class="text-sm text-slate-200"></tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- ABA 5: GESTÃO DO SISTEMA (EXCLUSIVA ADMIN) -->
-                <div id="aba-gestao" class="admin-only hidden space-y-6">
-                    <h2 class="text-2xl font-bold text-white">Painel de Administração e Gestão</h2>
-
-                    <div class="glass-card p-6 rounded-xl shadow-lg border border-cyan-500/30">
-                        <h3 class="text-lg font-bold mb-2 text-white flex items-center gap-2">
-                            <i class="fa-solid fa-file-import text-cyan-400"></i> Importar Lançamentos (CSV)
-                        </h3>
-                        <p class="text-sm text-slate-400 mb-4">Envie um arquivo <code class="text-cyan-300">.csv</code> (<code class="text-slate-300">Data;OS;Tecnico;Servico;MacColocado;MacRetirado;Qtd;Total</code>) para enviar registros para a nuvem.</p>
-                        <div class="flex items-center gap-4 flex-wrap">
-                            <input type="file" id="input-csv" accept=".csv" class="bg-slate-900 border border-slate-700 text-slate-300 text-sm rounded-lg p-2 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-cyan-500 file:text-slate-950 hover:file:bg-cyan-600 cursor-pointer">
-                            <button type="button" onclick="importarCSV()" class="bg-cyan-600 hover:bg-cyan-700 text-white font-medium px-5 py-2.5 rounded-lg transition cursor-pointer">Processar Importação</button>
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div class="glass-card p-6 rounded-xl shadow-lg">
-                            <h3 class="text-lg font-bold mb-4 text-white">Criar Login de Técnico / Admin</h3>
-                            <form id="form-usuario" onsubmit="salvarUsuario(event)" class="space-y-4">
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-300 mb-1">Nome do Usuário</label>
-                                    <input type="text" id="usu-nome" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-cyan-500" required>
-                                </div>
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-300 mb-1">E-mail de Acesso</label>
-                                    <input type="email" id="usu-email" placeholder="tecnico@empresa.com" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-cyan-500" required>
-                                </div>
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-300 mb-1">Senha Inicial (mín. 6 caracteres)</label>
-                                    <input type="password" id="usu-senha" minlength="6" placeholder="••••••••" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-cyan-500" required>
-                                </div>
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-300 mb-1">Perfil de Acesso</label>
-                                    <select id="usu-perfil" class="w-full bg-slate-900 border border-slate-700 text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-cyan-500">
-                                        <option value="Técnico" class="bg-slate-900">Técnico</option>
-                                        <option value="Admin" class="bg-slate-900">Admin</option>
-                                    </select>
-                                </div>
-                                <button type="submit" id="btn-criar-usu" class="w-full bg-cyan-500 hover:bg-cyan-600 text-slate-950 font-bold py-2.5 rounded-lg transition cursor-pointer">Criar Conta de Acesso</button>
-                            </form>
-                        </div>
-
-                        <div class="glass-card p-6 rounded-xl shadow-lg">
-                            <h3 class="text-lg font-bold mb-4 text-white">Controle de Usuários</h3>
-                            <div class="overflow-x-auto max-h-80 overflow-y-auto">
-                                <table class="w-full text-left border-collapse">
-                                    <thead>
-                                        <tr class="border-b border-slate-700 text-slate-400 text-sm">
-                                            <th class="py-2 px-3">Nome / E-mail</th>
-                                            <th class="py-2 px-3">Perfil</th>
-                                            <th class="py-2 px-3">Ação</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="tabela-usuarios" class="text-sm text-slate-200"></tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="glass-card p-6 rounded-xl shadow-lg">
-                        <h3 class="text-lg font-bold mb-4 text-white">Gerenciar Lançamentos Feitos (Excluir)</h3>
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left border-collapse">
-                                <thead>
-                                    <tr class="border-b border-slate-700 text-slate-400 text-sm">
-                                        <th class="py-3 px-4">Data</th>
-                                        <th class="py-3 px-4">O.S.</th>
-                                        <th class="py-3 px-4">Técnico</th>
-                                        <th class="py-3 px-4">Serviço</th>
-                                        <th class="py-3 px-4">MAC Colocado</th>
-                                        <th class="py-3 px-4">MAC Retirado</th>
-                                        <th class="py-3 px-4">Total</th>
-                                        <th class="py-3 px-4">Ação</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="tabela-gestao-lancamentos" class="text-sm text-slate-200"></tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-        </main>
+    <div class="controls">
+      <button id="btnStart" type="button" onclick="iniciarScanner()">Abrir Câmera</button>
+      <button id="btnMacro" type="button" onclick="alternarMacro()">Macro: OFF</button>
+      <button id="btnStop" type="button" onclick="pararScanner()">Parar</button>
     </div>
 
-    <button type="button" onclick="mudarAba('lancamentos')" id="fab-lancamentos" class="hidden fab md:hidden" title="Novo Lançamento">
-        <i class="fa-solid fa-plus"></i>
-    </button>
+    <div class="slider-row">
+      <label for="zoomRange">Zoom:</label>
+      <input id="zoomRange" type="range" min="1" max="4" step="0.1" value="1" oninput="aplicarZoom(this.value)" />
+      <span id="zoomLabel">1.0x</span>
+    </div>
 
-    <nav id="nav-mobile" class="hidden md:hidden fixed bottom-0 left-0 right-0 bg-slate-950 text-white flex justify-around py-3 border-t border-slate-800 z-40 shadow-lg">
-        <button type="button" onclick="mudarAba('lancamentos')" id="mob-btn-lancamentos" class="flex flex-col items-center text-cyan-400 cursor-pointer text-xs">
-            <i class="fa-solid fa-pen-to-square text-lg mb-0.5"></i> Lançar
-        </button>
-        <button type="button" onclick="mudarAba('resumo')" id="mob-btn-resumo" class="flex flex-col items-center text-slate-400 cursor-pointer text-xs">
-            <i class="fa-solid fa-chart-pie text-lg mb-0.5"></i> Resumo
-        </button>
-        <button type="button" onclick="mudarAba('rotas')" id="mob-btn-rotas" class="flex flex-col items-center text-slate-400 cursor-pointer text-xs">
-            <i class="fa-solid fa-route text-lg mb-0.5"></i> Rotas
-        </button>
-        <button type="button" onclick="mudarAba('catalogo')" id="mob-btn-catalogo" class="flex flex-col items-center text-slate-400 cursor-pointer text-xs">
-            <i class="fa-solid fa-screwdriver-wrench text-lg mb-0.5"></i> Serviços
-        </button>
-        <button type="button" onclick="mudarAba('gestao')" id="mob-btn-gestao" class="admin-only hidden flex flex-col items-center text-slate-400 cursor-pointer text-xs">
-            <i class="fa-solid fa-users-gear text-lg mb-0.5"></i> Gestão
-        </button>
-    </nav>
+    <div class="result-row">
+      <input id="macOutput" type="text" placeholder="MAC (12 caracteres)" readonly />
+      <button type="button" onclick="copiarMac()">Copiar</button>
+    </div>
 
-    <script>
-        const SUPABASE_URL = 'https://hebwqbvulmbrjrrrvvww.supabase.co';
-        const SUPABASE_ANON_KEY = 'https://hebwqbvulmbrjrrrvvww.supabase.co';
+    <div id="statusMsg" class="status">Pronto para iniciar.</div>
+  </div>
 
-        const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  <script>
+    const MAC_CONFIG = {
+      macroZoomFallback: 2.2, // Zoom de aproximação quando o WebView não libera macro nativo
+      formatWithColons: true // true => AA:BB:CC:DD:EE:FF | false => AABBCCDDEEFF
+    };
 
-        let usuarioLogado = null;
-        let perfilAtual = null;
-        let canalRealtime = null;
-        let db = {
-            usuarios: [],
-            servicos: [],
-            lancamentos: []
-        };
-        let destinosRota = [];
+    let html5QrCode = null;
+    let isScanning = false;
+    let macroAtivo = false;
+    let zoomAtual = 1;
+    let ultimoMacLido = '';
 
-        function isAdmin() {
-            return perfilAtual && perfilAtual.perfil === 'Admin';
+    function setStatus(msg) {
+      document.getElementById('statusMsg').textContent = msg;
+    }
+
+    /**
+     * Extrai exclusivamente a sequência de 12 caracteres hexadecimais após "MAC:"
+     * (ou aceita separadores :, -, espaço se vier colado na etiqueta).
+     */
+    function extrairMacAposPrefixo(textoBruto) {
+      if (!textoBruto || typeof textoBruto !== 'string') return null;
+      const normalizado = textoBruto.replace(/\s+/g, ' ').trim();
+
+      // Prioridade 1: padrão explícito MAC: seguido de 12 hex (com ou sem : / -)
+      const matchPrefixo = normalizado.match(
+        /MAC\s*[:\-]?\s*([0-9A-Fa-f]{2}(?:[:\-]?[0-9A-Fa-f]{2}){5})/i
+      );
+
+      let rawHex = null;
+      if (matchPrefixo && matchPrefixo[1]) {
+        rawHex = matchPrefixo[1].replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
+      } else {
+        // Fallback: se o QR/Barcode já for só os 12 caracteres do MAC
+        const limpo = normalizado.replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
+        if (/^[0-9A-F]{12}$/.test(limpo) && normalizado.length <= 18) {
+          rawHex = limpo;
+        }
+      }
+
+      if (!rawHex || rawHex.length !== 12) return null;
+
+      if (!MAC_CONFIG.formatWithColons) return rawHex;
+      return rawHex.match(/.{2}/g).join(':');
+    }
+
+    function obterVideoTrack() {
+      const videoEl = document.querySelector('#reader video');
+      if (!videoEl || !videoEl.srcObject) return null;
+      const tracks = videoEl.srcObject.getVideoTracks();
+      return tracks.length > 0 ? tracks[0] : null;
+    }
+
+    function aplicarTransformCss(fator) {
+      const videoEl = document.querySelector('#reader video');
+      if (!videoEl) return;
+      videoEl.style.transformOrigin = 'center center';
+      videoEl.style.transition = 'transform 120ms ease-out';
+      videoEl.style.transform = fator > 1 ? `scale(${fator})` : 'scale(1)';
+    }
+
+    async function aplicarZoom(valor) {
+      const nivel = Math.max(1, Math.min(4, Number(valor) || 1));
+      zoomAtual = nivel;
+      document.getElementById('zoomRange').value = nivel.toFixed(1);
+      document.getElementById('zoomLabel').textContent = `${nivel.toFixed(1)}x`;
+
+      const track = obterVideoTrack();
+      let zoomNativoAplicado = false;
+
+      if (track && typeof track.getCapabilities === 'function') {
+        try {
+          const caps = track.getCapabilities();
+          if (caps && caps.zoom) {
+            const minZ = caps.zoom.min || 1;
+            const maxZ = caps.zoom.max || nivel;
+            const alvo = Math.max(minZ, Math.min(maxZ, nivel));
+            await track.applyConstraints({ advanced: [{ zoom: alvo }] });
+            zoomNativoAplicado = true;
+          }
+        } catch (_) {
+          zoomNativoAplicado = false;
+        }
+      }
+
+      // Se o WebView bloquear zoom nativo, aplica zoom digital no <video>
+      aplicarTransformCss(zoomNativoAplicado ? 1 : nivel);
+      setStatus(
+        zoomNativoAplicado
+          ? `Zoom óptico/hardware em ${nivel.toFixed(1)}x.`
+          : `Zoom digital em ${nivel.toFixed(1)}x (modo compatibilidade WebView).`
+      );
+    }
+
+    async function aplicarFocoMacro(ativar) {
+      const track = obterVideoTrack();
+      if (!track || typeof track.getCapabilities !== 'function') return false;
+
+      try {
+        const caps = track.getCapabilities();
+        const advanced = [];
+
+        if (Array.isArray(caps.focusMode)) {
+          if (ativar && caps.focusMode.includes('manual')) {
+            advanced.push({ focusMode: 'manual' });
+          } else if (caps.focusMode.includes('continuous')) {
+            advanced.push({ focusMode: 'continuous' });
+          }
         }
 
-        const elDataAtual = document.getElementById('data-atual');
-        if (elDataAtual) {
-            elDataAtual.textContent = new Date().toLocaleDateString('pt-BR', {
-                weekday: 'short',
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric'
-            });
+        if (caps.focusDistance && ativar) {
+          // Aproxima distância de foco para o limite mínimo suportado (macro)
+          const minDist = typeof caps.focusDistance.min === 'number' ? caps.focusDistance.min : 0;
+          advanced.push({ focusDistance: minDist });
         }
 
-        function escaparHTML(texto) {
-            return String(texto ?? '')
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
+        if (advanced.length > 0) {
+          await track.applyConstraints({ advanced });
+          return true;
         }
+      } catch (_) {
+        return false;
+      }
+      return false;
+    }
 
-        function normalizarMAC(valor) {
-            return String(valor ?? '').trim().toUpperCase();
-        }
+    async function alternarMacro() {
+      macroAtivo = !macroAtivo;
+      const btn = document.getElementById('btnMacro');
+      btn.textContent = macroAtivo ? 'Macro: ON' : 'Macro: OFF';
+      btn.classList.toggle('active', macroAtivo);
 
-        function limparSeparadoresMAC(valor) {
-            return normalizarMAC(valor).replace(/[^A-F0-9]/g, '');
-        }
+      const focoOk = await aplicarFocoMacro(macroAtivo);
+      const alvoZoom = macroAtivo ? MAC_CONFIG.macroZoomFallback : 1;
+      await aplicarZoom(alvoZoom);
 
-        function correspondeBuscaMAC(lancamento, termoBusca) {
-            const termoLimpo = limparSeparadoresMAC(termoBusca);
-            if (!termoLimpo) return true;
-            const macCol = limparSeparadoresMAC(lancamento.mac_colocado || '');
-            const macRet = limparSeparadoresMAC(lancamento.mac_retirado || '');
-            return macCol.includes(termoLimpo) || macRet.includes(termoLimpo);
-        }
+      if (macroAtivo && !focoOk) {
+        setStatus('Macro ativo com zoom de aproximação (afaste/aproxime ~10–15 cm até focar).');
+      }
+    }
 
-        function limparBuscaMac(inputId, callback) {
-            const input = document.getElementById(inputId);
-            if (input) {
-                input.value = '';
-                input.focus();
+    async function iniciarScanner() {
+      if (isScanning) return;
+
+      if (!html5QrCode) {
+        html5QrCode = new Html5Qrcode('reader');
+      }
+
+      const config = {
+        fps: 15,
+        qrbox: { width: 320, height: 110 },
+        aspectRatio: 1.333333,
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        formatsToSupport: [
+          Html5QrcodeSupportedFormats.QR_CODE,
+          Html5QrcodeSupportedFormats.CODE_128,
+          Html5QrcodeSupportedFormats.CODE_39,
+          Html5QrcodeSupportedFormats.DATA_MATRIX
+        ]
+      };
+
+      try {
+        setStatus('Abrindo câmera traseira...');
+        await html5QrCode.start(
+          { facingMode: { exact: 'environment' } },
+          config,
+          (decodedText) => {
+            const mac = extrairMacAposPrefixo(decodedText);
+            if (!mac) {
+              setStatus(`Lido sem padrão MAC de 12 chars: ${decodedText}`);
+              return;
             }
-            if (typeof callback === 'function') callback();
-        }
-
-        async function fazerLogin(e) {
-            e.preventDefault();
-            const email = document.getElementById('login-email').value.trim();
-            const password = document.getElementById('login-senha').value;
-            const boxErro = document.getElementById('login-erro');
-            const btnEntrar = document.getElementById('btn-entrar');
-
-            boxErro.classList.add('hidden');
-            btnEntrar.disabled = true;
-            btnEntrar.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Entrando...';
-
-            const { error } = await sb.auth.signInWithPassword({ email, password });
-
-            btnEntrar.disabled = false;
-            btnEntrar.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> Entrar no Sistema';
-
-            if (error) {
-                boxErro.textContent = 'E-mail ou senha inválidos.';
-                boxErro.classList.remove('hidden');
+            if (mac !== ultimoMacLido) {
+              ultimoMacLido = mac;
+              document.getElementById('macOutput').value = mac;
+              setStatus(`MAC capturado: ${mac}`);
+              if (navigator.vibrate) navigator.vibrate(80);
             }
-        }
-
-        async function fazerLogout() {
-            await sb.auth.signOut();
-        }
-
-        function iniciarRealtime() {
-            if (canalRealtime) {
-                sb.removeChannel(canalRealtime);
-            }
-
-            canalRealtime = sb
-                .channel('fibracontrol-sync')
-                .on('postgres_changes', { event: '*', schema: 'public', table: 'lancamentos' }, () => {
-                    carregarDadosNuvem();
-                })
-                .on('postgres_changes', { event: '*', schema: 'public', table: 'servicos' }, () => {
-                    carregarDadosNuvem();
-                })
-                .on('postgres_changes', { event: '*', schema: 'public', table: 'perfis' }, () => {
-                    carregarDadosNuvem();
-                })
-                .subscribe();
-        }
-
-        async function iniciarSessaoUsuario(session) {
-            usuarioLogado = session.user;
-
-            const { data: perfil, error } = await sb
-                .from('perfis')
-                .select('*')
-                .eq('id', usuarioLogado.id)
-                .single();
-
-            if (error || !perfil) {
-                alert('Perfil não encontrado para este usuário. Contate o administrador.');
-                await sb.auth.signOut();
-                return;
-            }
-
-            perfilAtual = perfil;
-
-            document.getElementById('tela-login').classList.add('hidden');
-            document.getElementById('app-principal').classList.remove('hidden');
-            document.getElementById('fab-lancamentos').classList.remove('hidden');
-            document.getElementById('nav-mobile').classList.remove('hidden');
-
-            document.getElementById('sidebar-usuario-nome').textContent = perfilAtual.nome;
-            document.getElementById('sidebar-usuario-perfil').textContent = `Perfil: ${perfilAtual.perfil}`;
-
-            document.querySelectorAll('.admin-only').forEach(el => {
-                if (isAdmin()) {
-                    el.classList.remove('hidden');
-                } else {
-                    el.classList.add('hidden');
-                }
-            });
-
-            await carregarDadosNuvem();
-            iniciarRealtime();
-        }
-
-        function encerrarSessaoUI() {
-            if (canalRealtime) {
-                sb.removeChannel(canalRealtime);
-                canalRealtime = null;
-            }
-            usuarioLogado = null;
-            perfilAtual = null;
-            document.getElementById('tela-login').classList.remove('hidden');
-            document.getElementById('app-principal').classList.add('hidden');
-            document.getElementById('fab-lancamentos').classList.add('hidden');
-            document.getElementById('nav-mobile').classList.add('hidden');
-            mudarAba('lancamentos');
-        }
-
-        sb.auth.onAuthStateChange((_event, session) => {
-            if (session && session.user) {
-                iniciarSessaoUsuario(session);
-            } else {
-                encerrarSessaoUI();
-            }
-        });
-
-        async function carregarDadosNuvem() {
-            const [resPerfis, resServicos, resLancamentos] = await Promise.all([
-                sb.from('perfis').select('*').order('nome', { ascending: true }),
-                sb.from('servicos').select('*').order('nome', { ascending: true }),
-                sb.from('lancamentos').select('*').order('id', { ascending: true })
-            ]);
-
-            if (resPerfis.data) db.usuarios = resPerfis.data;
-            if (resServicos.data) db.servicos = resServicos.data;
-            if (resLancamentos.data) db.lancamentos = resLancamentos.data;
-
-            atualizarTudo();
-            filtrarPeriodo();
-        }
-
-        function mudarAba(aba) {
-            if (aba === 'gestao' && !isAdmin()) {
-                alert('Acesso restrito ao Administrador.');
-                return;
-            }
-
-            ['lancamentos', 'resumo', 'rotas', 'catalogo', 'gestao'].forEach(a => {
-                const el = document.getElementById(`aba-${a}`); if (el) el.classList.add('hidden');  const btnDesk = document.getElementById(`btn-${a}`);
-                if (btnDesk) {
-                    btnDesk.classList.remove('bg-cyan-600', 'font-medium', 'text-white');
-                    btnDesk.classList.add('hover:bg-slate-800', 'text-slate-300');
-                }
-
-                const btnMob = document.getElementById(`mob-btn-${a}`); if (btnMob) { btnMob.classList.remove('text-cyan-400'); btnMob.classList.add('text-slate-400'); } });  const abaAtiva = document.getElementById(`aba-${aba}`);
-            if (abaAtiva) abaAtiva.classList.remove('hidden');
-
-            const activeDesk = document.getElementById(`btn-${aba}`); if (activeDesk) { activeDesk.classList.add('bg-cyan-600', 'font-medium', 'text-white'); activeDesk.classList.remove('hover:bg-slate-800', 'text-slate-300'); }  const activeMob = document.getElementById(`mob-btn-${aba}`);
-            if (activeMob) {
-                activeMob.classList.remove('text-slate-400');
-                activeMob.classList.add('text-cyan-400');
-            }
-
-            if (aba === 'resumo') {
-                filtrarPeriodo();
-            }
-        }
-
-        const hojeStr = new Date().toISOString().split('T')[0];
-        const primeiroDiaMes = hojeStr.substring(0, 8) + '01';
-        document.getElementById('filtro-inicio').value = primeiroDiaMes;
-        document.getElementById('filtro-fim').value = hojeStr;
-        document.getElementById('lanc-data').value = hojeStr;
-
-        function atualizarTudo() {
-            const selUsu = document.getElementById('lanc-tecnico');
-            if (selUsu && perfilAtual) {
-                if (isAdmin()) {
-                    selUsu.innerHTML = db.usuarios.map(u =>
-                        `<option value="${u.id}" class="bg-slate-900">${escaparHTML(u.nome)} (${escaparHTML(u.perfil)})</option>`
-                    ).join('');
-                    selUsu.value = perfilAtual.id;
-                } else {
-                    selUsu.innerHTML = `<option value="${perfilAtual.id}" class="bg-slate-900">${escaparHTML(perfilAtual.nome)} (${escaparHTML(perfilAtual.perfil)})</option>`;
-                }
-            }
-
-            const filtroTec = document.getElementById('filtro-tecnico');
-            if (filtroTec) {
-                const valorAtual = filtroTec.value;
-                let htmlFiltro = '<option value="todos" class="bg-slate-900">Todos os Técnicos</option>';
-                htmlFiltro += db.usuarios.map(u =>
-                    `<option value="${u.id}" class="bg-slate-900">${escaparHTML(u.nome)} (${escaparHTML(u.perfil)})</option>`
-                ).join('');
-                filtroTec.innerHTML = htmlFiltro;
-                const existeOpcao = [...filtroTec.options].some(opt => opt.value === valorAtual);
-                filtroTec.value = existeOpcao ? valorAtual : 'todos';
-            }
-
-            const selServ = document.getElementById('lanc-servico');
-            if (selServ) {
-                selServ.innerHTML = db.servicos.map(s =>
-                    `<option value="${s.id}" data-valor="${s.valor}" class="bg-slate-900">${escaparHTML(s.nome)} - R$ ${Number(s.valor).toFixed(2)}</option>`
-                ).join('');
-            }
-
-            const buscaMacLanc = document.getElementById('busca-mac-lancamentos')?.value || '';
-            const btnClearLanc = document.querySelector('.id-clear-lanc');
-            if (btnClearLanc) {
-                btnClearLanc.classList.toggle('hidden', !buscaMacLanc.trim());
-            }
-
-            const tbodyLanc = document.getElementById('tabela-ultimos-lancamentos');
-            const tbodyGestao = document.getElementById('tabela-gestao-lancamentos');
-
-            let htmlLanc = '';
-            let htmlGestao = '';
-
-            const ultimos = [...db.lancamentos].reverse();
-            ultimos.forEach(l => {
-                const usu = db.usuarios.find(u => String(u.id) === String(l.tecnico_id))?.nome || 'Removido';
-                const serv = db.servicos.find(s => String(s.id) === String(l.servico_id))?.nome || 'Removido';
-                const totalNum = Number(l.total || 0);
-                const osTexto = l.os ? escaparHTML(l.os) : '-';
-                const macColocado = l.mac_colocado ? escaparHTML(normalizarMAC(l.mac_colocado)) : '-';
-                const macRetirado = l.mac_retirado ? escaparHTML(normalizarMAC(l.mac_retirado)) : '-';
-
-                if (correspondeBuscaMAC(l, buscaMacLanc)) {
-                    htmlLanc += `<tr class="border-b border-slate-800 hover:bg-slate-800/50">
-                        <td class="py-3 px-4 whitespace-nowrap">${escaparHTML(l.data)}</td>
-                        <td class="py-3 px-4 font-mono text-cyan-300 whitespace-nowrap">${osTexto}</td>
-                        <td class="py-3 px-4">${escaparHTML(usu)}</td>
-                        <td class="py-3 px-4">${escaparHTML(serv)}</td>
-                        <td class="py-3 px-4 font-mono text-xs text-slate-200 whitespace-nowrap">${macColocado}</td>
-                        <td class="py-3 px-4 font-mono text-xs text-amber-300 whitespace-nowrap">${macRetirado}</td>
-                        <td class="py-3 px-4">${l.qtd}</td>
-                        <td class="py-3 px-4 font-semibold text-emerald-400 whitespace-nowrap">R$ ${totalNum.toFixed(2)}</td>
-                    </tr>`;
-                }
-
-                if (isAdmin()) {
-                    htmlGestao += `<tr class="border-b border-slate-800 hover:bg-slate-800/50">
-                        <td class="py-3 px-4 whitespace-nowrap">${escaparHTML(l.data)}</td>
-                        <td class="py-3 px-4 font-mono text-cyan-300 whitespace-nowrap">${osTexto}</td>
-                        <td class="py-3 px-4">${escaparHTML(usu)}</td>
-                        <td class="py-3 px-4">${escaparHTML(serv)}</td>
-                        <td class="py-3 px-4 font-mono text-xs whitespace-nowrap">${macColocado}</td>
-                        <td class="py-3 px-4 font-mono text-xs text-amber-300 whitespace-nowrap">${macRetirado}</td>
-                        <td class="py-3 px-4 whitespace-nowrap">R$ ${totalNum.toFixed(2)}</td>
-                        <td class="py-3 px-4">
-                            <button type="button" onclick="apagarLancamento(${l.id})" class="text-red-400 hover:text-red-300 cursor-pointer" title="Excluir Lançamento">
-                                <i class="fa-solid fa-trash"></i>
-                            </button>
-                        </td>
-                    </tr>`;
-                }
-            });
-
-            if (tbodyLanc) {
-                const msgVazioLanc = buscaMacLanc.trim()
-                    ? 'Nenhum lançamento encontrado para o MAC informado.'
-                    : 'Nenhum lançamento registrado.';
-                tbodyLanc.innerHTML = htmlLanc || `<tr><td colspan="8" class="py-4 text-center text-slate-500">${msgVazioLanc}</td></tr>`;
-            }
-            if (tbodyGestao) {
-                tbodyGestao.innerHTML = htmlGestao || `<tr><td colspan="8" class="py-4 text-center text-slate-500">Nenhum lançamento registrado.</td></tr>`;
-            }
-
-            const tbodyCat = document.getElementById('tabela-catalogo');
-            if (tbodyCat) {
-                const colSpanCat = isAdmin() ? 3 : 2;
-                tbodyCat.innerHTML = db.servicos.map(s =>
-                    `<tr class="border-b border-slate-800 hover:bg-slate-800/50">
-                        <td class="py-3 px-4 font-medium">${escaparHTML(s.nome)}</td>
-                        <td class="py-3 px-4">R$ ${Number(s.valor).toFixed(2)}</td>${isAdmin() ? `<td class="py-3 px-4">
-                            <button type="button" onclick="apagarServico(${s.id})" class="text-red-400 hover:text-red-300 cursor-pointer" title="Excluir">
-                                <i class="fa-solid fa-trash"></i>
-                            </button>
-                        </td>` : ''}
-                    </tr>`
-                ).join('') || `<tr><td colspan="${colSpanCat}" class="py-4 text-center text-slate-500">Nenhum serviço cadastrado.</td></tr>`;
-            }
-
-            const tbodyUsu = document.getElementById('tabela-usuarios');
-            if (tbodyUsu && isAdmin()) {
-                tbodyUsu.innerHTML = db.usuarios.map(u => {
-                    const badgeClass = u.perfil === 'Admin'
-                        ? 'bg-cyan-950 text-cyan-300 border border-cyan-800'
-                        : 'bg-slate-800 text-slate-300 border border-slate-700';
-                    const ehProprioAdmin = String(u.id) === String(perfilAtual.id);
-                    return `<tr class="border-b border-slate-800 hover:bg-slate-800/50">
-                        <td class="py-2 px-3">
-                            <div class="font-medium text-white">${escaparHTML(u.nome)}</div>
-                            <div class="text-xs text-slate-400">${escaparHTML(u.email)}</div>
-                        </td>
-                        <td class="py-2 px-3"><span class="px-2 py-0.5 rounded text-xs font-medium ${badgeClass}">${escaparHTML(u.perfil)}</span></td>
-                        <td class="py-2 px-3">
-                            ${ehProprioAdmin
-                                ? '<span class="text-xs text-slate-500">Você</span>'
-                                : `<button type="button" onclick="apagarUsuario('${u.id}')" class="text-red-400 hover:text-red-300 cursor-pointer" title="Excluir Usuário"><i class="fa-solid fa-trash"></i></button>`
-                            }
-                        </td>
-                    </tr>`;
-                }).join('');
-            }
-        }
-
-        async function salvarLancamento(e) {
-            e.preventDefault();
-            const btn = document.getElementById('btn-salvar-lanc');
-            btn.disabled = true;
-
-            const tecnico_id = isAdmin() ? document.getElementById('lanc-tecnico').value : perfilAtual.id;
-            const data = document.getElementById('lanc-data').value;
-            const os = document.getElementById('lanc-os').value.trim();
-            const mac_colocado = normalizarMAC(document.getElementById('lanc-mac-colocado').value);
-            const mac_retirado = normalizarMAC(document.getElementById('lanc-mac-retirado').value);
-            const servico_id = parseInt(document.getElementById('lanc-servico').value, 10);
-            const qtd = parseInt(document.getElementById('lanc-qtd').value, 10) || 1;
-
-            const servObj = db.servicos.find(s => Number(s.id) === servico_id);
-            const total = (servObj ? Number(servObj.valor) : 0) * qtd;
-
-            const { error } = await sb.from('lancamentos').insert([{
-                tecnico_id,
-                servico_id,
-                data,
-                os,
-                mac_colocado,
-                mac_retirado,
-                qtd,
-                total
-            }]);
-
-            btn.disabled = false;
-
-            if (error) {
-                alert('Erro ao salvar lançamento: ' + error.message);
-                return;
-            }
-
-            document.getElementById('lanc-os').value = '';
-            document.getElementById('lanc-mac-colocado').value = '';
-            document.getElementById('lanc-mac-retirado').value = '';
-            document.getElementById('lanc-qtd').value = 1;
-            await carregarDadosNuvem();
-        }
-
-        async function apagarLancamento(id) {
-            if (!isAdmin()) {
-                alert('Apenas o Admin pode excluir lançamentos.');
-                return;
-            }
-            if (!confirm('Deseja realmente excluir este lançamento?')) return;
-
-            const { error } = await sb.from('lancamentos').delete().eq('id', id);
-            if (error) {
-                alert('Erro ao excluir: ' + error.message);
-                return;
-            }
-            await carregarDadosNuvem();
-        }
-
-        async function salvarServicoCatalogo(e) {
-            e.preventDefault();
-            if (!isAdmin()) return;
-
-            const nome = document.getElementById('cat-nome').value.trim();
-            const valor = parseFloat(document.getElementById('cat-valor').value);
-            if (!nome || isNaN(valor)) return;
-
-            const { error } = await sb.from('servicos').insert([{ nome, valor }]);
-            if (error) {
-                alert('Erro ao cadastrar serviço: ' + error.message);
-                return;
-            }
-            document.getElementById('form-catalogo').reset();
-            await carregarDadosNuvem();
-        }
-
-        async function apagarServico(id) {
-            if (!isAdmin()) return;
-            if (!confirm('Excluir este serviço do catálogo?')) return;
-
-            const { error } = await sb.from('servicos').delete().eq('id', id);
-            if (error) {
-                alert('Erro ao excluir serviço: ' + error.message);
-                return;
-            }
-            await carregarDadosNuvem();
-        }
-
-        async function salvarUsuario(e) {
-            e.preventDefault();
-            if (!isAdmin()) return;
-
-            const nome = document.getElementById('usu-nome').value.trim();
-            const email = document.getElementById('usu-email').value.trim();
-            const password = document.getElementById('usu-senha').value;
-            const perfil = document.getElementById('usu-perfil').value;
-            const btn = document.getElementById('btn-criar-usu');
-
-            btn.disabled = true;
-            btn.textContent = 'Criando conta...';
-
-            const sbTemp = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-                auth: { persistSession: false, autoRefreshToken: false }
-            });
-
-            const { error } = await sbTemp.auth.signUp({
-                email,
-                password,
-                options: {
-                    data: { nome, perfil }
-                }
-            });
-
-            btn.disabled = false;
-            btn.textContent = 'Criar Conta de Acesso';
-
-            if (error) {
-                alert('Erro ao criar usuário: ' + error.message);
-                return;
-            }
-
-            document.getElementById('form-usuario').reset();
-            alert(`Conta criada para ${nome} (${perfil}).`);
-            await carregarDadosNuvem();
-        }
-
-        async function apagarUsuario(id) {
-            if (!isAdmin()) {
-                alert('Apenas o Admin pode excluir usuários.');
-                return;
-            }
-            if (String(id) === String(perfilAtual.id)) {
-                alert('Você não pode excluir seu próprio usuário Admin.');
-                return;
-            }
-
-            const alvo = db.usuarios.find(u => String(u.id) === String(id));
-            const nome = alvo ? alvo.nome : 'este usuário';
-
-            if (!confirm(`Deseja realmente remover "${nome}" do sistema?`)) return;
-
-            const { error } = await sb.from('perfis').delete().eq('id', id);
-            if (error) {
-                alert('Erro ao excluir usuário: ' + error.message);
-                return;
-            }
-            await carregarDadosNuvem();
-        }
-
-        function obterLancamentosFiltrados() {
-            const inicio = document.getElementById('filtro-inicio').value;
-            const fim = document.getElementById('filtro-fim').value;
-            const tec = document.getElementById('filtro-tecnico').value;
-            const buscaMac = document.getElementById('filtro-mac')?.value || '';
-
-            return db.lancamentos.filter(l => {
-                if (inicio && l.data < inicio) return false;
-                if (fim && l.data > fim) return false;
-                if (tec && tec !== 'todos' && String(l.tecnico_id) !== String(tec)) return false;
-                if (!correspondeBuscaMAC(l, buscaMac)) return false;
-                return true;
-            });
-        }
-
-        function filtrarPeriodo() {
-            const filtrados = obterLancamentosFiltrados();
-            let totalValor = 0;
-            let totalQtd = 0;
-
-            const tbody = document.getElementById('tabela-resumo-periodo');
-            if (!tbody) return;
-
-            if (filtrados.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="8" class="py-4 text-center text-slate-500">Nenhum lançamento encontrado para o filtro selecionado.</td></tr>`;
-            } else {
-                tbody.innerHTML = [...filtrados].reverse().map(l => {
-                    const qtdNum = Number(l.qtd || 0);
-                    const valNum = Number(l.total || 0);
-                    totalValor += valNum;
-                    totalQtd += qtdNum;
-
-                    const usu = db.usuarios.find(u => String(u.id) === String(l.tecnico_id))?.nome || 'Removido';
-                    const serv = db.servicos.find(s => String(s.id) === String(l.servico_id))?.nome || 'Removido';
-                    const osTexto = l.os ? escaparHTML(l.os) : '-';
-                    const macColocado = l.mac_colocado ? escaparHTML(normalizarMAC(l.mac_colocado)) : '-';
-                    const macRetirado = l.mac_retirado ? escaparHTML(normalizarMAC(l.mac_retirado)) : '-';
-
-                    return `<tr class="border-b border-slate-800 hover:bg-slate-800/50">
-                        <td class="py-3 px-4 whitespace-nowrap">${escaparHTML(l.data)}</td>
-                        <td class="py-3 px-4 font-mono text-cyan-300 whitespace-nowrap">${osTexto}</td>
-                        <td class="py-3 px-4">${escaparHTML(usu)}</td>
-                        <td class="py-3 px-4">${escaparHTML(serv)}</td>
-                        <td class="py-3 px-4 font-mono text-xs whitespace-nowrap">${macColocado}</td>
-                        <td class="py-3 px-4 font-mono text-xs text-amber-300 whitespace-nowrap">${macRetirado}</td>
-                        <td class="py-3 px-4">${qtdNum}</td>
-                        <td class="py-3 px-4 font-semibold text-emerald-400 whitespace-nowrap">R$ ${valNum.toFixed(2)}</td>
-                    </tr>`;
-                }).join('');
-            }
-
-            document.getElementById('res-total-valor').textContent = `R$ ${totalValor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-            document.getElementById('res-total-qtd').textContent = totalQtd;
-        }
-
-        function exportarExcel() {
-            const filtrados = obterLancamentosFiltrados();
-            if (filtrados.length === 0) {
-                alert('Não há dados no período filtrado para exportar.');
-                return;
-            }
-
-            const linhas = ['Data;OS;Tecnico;Servico;MacColocado;MacRetirado;Quantidade;Total'];
-            filtrados.forEach(l => {
-                const usu = db.usuarios.find(u => String(u.id) === String(l.tecnico_id))?.nome || 'Removido';
-                const serv = db.servicos.find(s => String(s.id) === String(l.servico_id))?.nome || 'Removido';
-                const totalFormatado = Number(l.total || 0).toFixed(2).replace('.', ',');
-                const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`; linhas.push(`${esc(l.data)};${esc(l.os \vert{}\vert{} '')};${esc(usu)};${esc(serv)};${esc(normalizarMAC(l.mac_colocado || ''))};${esc(normalizarMAC(l.mac_retirado \vert{}\vert{} ''))};${l.qtd};${totalFormatado}`); });  const blob = new Blob(['\uFEFF' + linhas.join('\n')], { type: 'text/csv;charset=utf-8;' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `fibracontrol_${document.getElementById('filtro-inicio').value || 'export'}_${document.getElementById('filtro-fim').value \vert{}\vert{} ''}.csv`; a.click(); URL.revokeObjectURL(url); }  function importarCSV() { if (!isAdmin()) return; const input = document.getElementById('input-csv'); const file = input.files[0]; if (!file) { alert('Selecione um arquivo .csv primeiro.'); return; }  const reader = new FileReader(); reader.onload = async function (e) { const texto = e.target.result; const linhas = texto.split(/\r?\n/).map(l => l.trim()).filter(Boolean); if (linhas.length < 2) { alert('Arquivo CSV vazio ou sem registros.'); return; }  const sep = linhas[0].includes(';') ? ';' : ','; const cabecalho = linhas[0].split(sep).map(c => c.replace(/^"\vert{}"$/g, '').trim().toLowerCase()); const temColunaOS = cabecalho.includes('os') \vert{}\vert{} cabecalho.length >= 7;  const novosRegistros = [];  for (let i = 1; i < linhas.length; i++) { const cols = linhas[i].split(sep).map(c => c.replace(/^"\vert{}"$/g, '').trim()); if (cols.length < 3) continue;  let data, os, nomeTec, nomeServ, macColocado, macRetirado, qtd, totalRaw;  if (temColunaOS && cols.length >= 6) { data = cols[0]; os = cols[1] \vert{}\vert{} ''; nomeTec = cols[2]; nomeServ = cols[3]; macColocado = normalizarMAC(cols[4] \vert{}\vert{} ''); macRetirado = normalizarMAC(cols[5] \vert{}\vert{} ''); qtd = parseInt(cols[6], 10) \vert{}\vert{} 1; totalRaw = cols[7] ? parseFloat(cols[7].replace(',', '.')) : NaN; } else { data = cols[0]; os = ''; nomeTec = cols[1]; nomeServ = cols[2]; macColocado = ''; macRetirado = ''; qtd = parseInt(cols[3], 10) \vert{}\vert{} 1; totalRaw = cols[4] ? parseFloat(cols[4].replace(',', '.')) : NaN; }  const usu = db.usuarios.find(u => u.nome.toLowerCase() === String(nomeTec).toLowerCase()); const serv = db.servicos.find(s => s.nome.toLowerCase() === String(nomeServ).toLowerCase()); const total = !isNaN(totalRaw) ? totalRaw : (serv ? Number(serv.valor) * qtd : 0);  novosRegistros.push({ tecnico_id: usu ? usu.id : perfilAtual.id, servico_id: serv ? serv.id : (db.servicos[0]?.id \vert{}\vert{} null), data, os, mac_colocado: macColocado, mac_retirado: macRetirado, qtd, total }); }  if (novosRegistros.length > 0) { const { error } = await sb.from('lancamentos').insert(novosRegistros); if (error) { alert('Erro na importação: ' + error.message); return; } }  input.value = ''; await carregarDadosNuvem(); alert(`${novosRegistros.length} lançamento(s) importado(s) com sucesso.`);
-            };
-            reader.readAsText(file, 'UTF-8');
-        }
-
-        function adicionarDestinoRota() {
-            const input = document.getElementById('input-novo-destino');
-            const endereco = input.value.trim();
-            if (!endereco) return;
-            destinosRota.push(endereco);
-            input.value = '';
-            renderizarListaDestinos();
-        }
-
-        function removerDestinoRota(index) {
-            destinosRota.splice(index, 1);
-            renderizarListaDestinos();
-        }
-
-        function renderizarListaDestinos() {
-            const container = document.getElementById('lista-destinos-container');
-            const contador = document.getElementById('contador-destinos');
-            if (contador) contador.textContent = destinosRota.length;
-            if (!container) return;
-
-            if (destinosRota.length === 0) {
-                container.innerHTML = `<p class="text-xs text-slate-500 italic">Nenhum destino adicionado ainda.</p>`;
-                return;
-            }
-
-            container.innerHTML = destinosRota.map((dest, idx) => `
-                <div class="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-sm">
-                    <span class="truncate pr-2 text-slate-200"><strong class="text-cyan-400 mr-1">${idx + 1}.</strong>${escaparHTML(dest)}</span>
-                    <button type="button" onclick="removerDestinoRota(${idx})" class="text-slate-500 hover:text-red-400 cursor-pointer">
-                        <i class="fa-solid fa-xmark"></i>
-                    </button>
-                </div>
-            `).join('');
-        }
-
-        function otimizarEGerarRota() {
-            const origem = document.getElementById('rota-origem').value.trim();
-            const resultadoContainer = document.getElementById('resultado-rota-container');
-            const linkWrapper = document.getElementById('link-maps-wrapper');
-            const btnMaps = document.getElementById('btn-abrir-maps');
-
-            if (!origem || destinosRota.length === 0) {
-                alert('Informe o ponto de partida e adicione ao menos um destino.');
-                return;
-            }
-
-            const sequencia = [...destinosRota];
-
-            resultadoContainer.innerHTML = `
-                <div class="flex items-center gap-3 bg-slate-900/90 border border-cyan-500/30 p-3.5 rounded-xl">
-                    <div class="w-8 h-8 rounded-full bg-cyan-500 text-slate-950 font-bold flex items-center justify-center shrink-0">
-                        <i class="fa-solid fa-flag"></i>
-                    </div>
-                    <div>
-                        <div class="text-xs uppercase tracking-wider text-cyan-400 font-semibold">Partida</div>
-                        <div class="text-sm font-medium text-white">${escaparHTML(origem)}</div>
-                    </div>
-                </div>
-            ` + sequencia.map((parada, idx) => `
-                <div class="flex items-center gap-3 bg-slate-900/60 border border-slate-800 p-3.5 rounded-xl">
-                    <div class="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 text-cyan-400 font-bold flex items-center justify-center shrink-0 text-sm">
-                        ${idx + 1}
-                    </div>
-                    <div class="flex-1">
-                        <div class="text-xs text-slate-400">Parada ${idx + 1}</div>
-                        <div class="text-sm font-medium text-slate-100">${escaparHTML(parada)}</div>
-                    </div>
-                </div>
-            `).join('');
-
-            const destinoFinal = sequencia[sequencia.length - 1];
-            const waypoints = sequencia.slice(0, -1).join('|');
-            let urlMaps = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origem)}&destination=${encodeURIComponent(destinoFinal)}&travelmode=driving`; if (waypoints) urlMaps += `&waypoints=${encodeURIComponent(waypoints)}`;
-
-            btnMaps.href = urlMaps;
-            linkWrapper.classList.remove('hidden');
-        }
-
-        renderizarListaDestinos();
-    </script>
+          },
+          () => {}
+        );
+
+        isScanning = true;
+        // Reaplica estado atual de Macro/Zoom após o stream iniciar
+        setTimeout(async () => {
+          if (macroAtivo) {
+            await aplicarFocoMacro(true);
+            await aplicarZoom(MAC_CONFIG.macroZoomFallback);
+          } else {
+            await aplicarZoom(zoomAtual);
+          }
+        }, 350);
+      } catch (err) {
+        setStatus(`Erro ao iniciar câmera: ${err?.message || err}`);
+      }
+    }
+
+    async function pararScanner() {
+      if (!html5QrCode || !isScanning) return;
+      try {
+        await html5QrCode.stop();
+        isScanning = false;
+        aplicarTransformCss(1);
+        setStatus('Câmera encerrada.');
+      } catch (err) {
+        setStatus(`Erro ao parar: ${err?.message || err}`);
+      }
+    }
+
+    function copiarMac() {
+      const val = document.getElementById('macOutput').value;
+      if (!val) return;
+      navigator.clipboard?.writeText(val);
+      setStatus(`Copiado: ${val}`);
+    }
+  </script>
 </body>
 </html>
